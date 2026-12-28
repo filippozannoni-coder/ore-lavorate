@@ -69,9 +69,14 @@ header{background:var(--surf);border-bottom:1px solid var(--border);
   transition:border-color .15s,background .15s;position:relative;overflow:hidden}
 .day-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;
   background:var(--border);border-radius:3px 0 0 3px}
+.day-card.holiday::before{background:var(--danger)}
+.day-card.holiday .day-num{color:var(--danger)}
+.day-card.holiday{border-color:color-mix(in srgb,var(--danger) 30%,transparent)}
 .day-card.tipo-standard::before  { background: var(--teal) }
 .day-card.tipo-continuato::before{ background: var(--accent) }
 .day-card.tipo-trasferta::before { background: var(--orange) }
+.day-card.leave-ferie::before    { background: var(--violet) }
+.day-card.leave-permesso::before { background: var(--warn) }
 .day-card.weekend{opacity:.4}
 .day-card:active{background:var(--card2);border-color:var(--accent)}
 .day-card.selected{border-color:var(--accent);background:var(--card2)}
@@ -83,6 +88,12 @@ header{background:var(--surf);border-bottom:1px solid var(--border);
 .badge-standard  {background:var(--teal)22;color:var(--teal)}
 .badge-continuato{background:var(--accent)22;color:var(--accent)}
 .badge-trasferta {background:var(--orange)22;color:var(--orange)}
+.fest-badge{display:inline-block;font-size:9px;font-weight:700;letter-spacing:.6px;
+  text-transform:uppercase;padding:2px 7px;border-radius:20px;margin:0 4px 3px 0;
+  background:color-mix(in srgb,var(--danger) 16%,transparent);color:var(--danger)}
+.day-tipo-badge{margin-right:4px}
+.badge-ferie   {background:color-mix(in srgb,var(--violet) 16%,transparent);color:var(--violet)}
+.badge-permesso{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
 .day-times{font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .day-right{text-align:right;flex-shrink:0}
@@ -114,6 +125,17 @@ header{background:var(--surf);border-bottom:1px solid var(--border);
 .tipo-btn.sel-standard  {background:var(--teal)22;border-color:var(--teal);color:var(--teal)}
 .tipo-btn.sel-continuato{background:var(--accent)22;border-color:var(--accent);color:var(--accent)}
 .tipo-btn.sel-trasferta {background:var(--orange)22;border-color:var(--orange);color:var(--orange)}
+
+/* ferie (giornata intera) + info permesso automatico */
+.ferie-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;
+  padding:13px 14px;border-radius:var(--r);border:1px dashed var(--violet);
+  background:color-mix(in srgb,var(--violet) 10%,transparent);color:var(--violet);
+  font-family:'Syne',sans-serif;font-size:13px;font-weight:700;cursor:pointer;letter-spacing:.3px}
+.ferie-toggle.on{border-style:solid;background:color-mix(in srgb,var(--violet) 28%,transparent)}
+.ferie-toggle .chev{font-family:'DM Mono',monospace;font-size:20px;line-height:1}
+.info-box{padding:11px 13px;background:var(--card);border:1px solid var(--border);
+  border-radius:var(--r);font-size:12px;line-height:1.55;color:var(--muted)}
+.info-box b{color:var(--text)}
 
 /* sezioni campi */
 .fields-section{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:14px}
@@ -229,10 +251,16 @@ header{background:var(--surf);border-bottom:1px solid var(--border);
         </div>
         <div class="ore-out">
           <div class="ore-val" id="f-ore-tot">–</div>
-          <div class="ore-lbl">ore lavorate</div>
+          <div class="ore-lbl" id="f-ore-lbl">ore lavorate</div>
         </div>
       </div>
 
+      <!-- FERIE: giornata intera -->
+      <button class="ferie-toggle" id="ferie-toggle" onclick="toggleFerie()">
+        <span>🏖 Ferie — giornata intera</span><span class="chev" id="ferie-chev">+</span>
+      </button>
+
+      <div id="work-block" style="display:flex;flex-direction:column;gap:12px">
       <!-- tipo giornata -->
       <div class="tipo-selector">
         <button class="tipo-btn" data-tipo="standard"  onclick="setTipo('standard')">🕐 Standard</button>
@@ -277,6 +305,11 @@ header{background:var(--surf);border-bottom:1px solid var(--border);
         </div>
       </div>
 
+      </div><!-- /work-block -->
+
+      <!-- Permesso automatico / ferie: riepilogo -->
+      <div class="info-box" id="perm-info" style="display:none"></div>
+
       <!-- Note -->
       <div class="note-field">
         <label>📝 Note (opzionale)</label>
@@ -305,8 +338,8 @@ header{background:var(--surf);border-bottom:1px solid var(--border);
           <div class="stat-val" id="r-media">–</div></div>
         <div class="stat-card"><h3>Ore extra</h3>
           <div class="stat-val" id="r-extra" style="color:var(--teal)">–</div></div>
-        <div class="stat-card"><h3>Ore mancanti</h3>
-          <div class="stat-val" id="r-mancanti" style="color:var(--danger)">–</div></div>
+        <div class="stat-card"><h3>⏱ Ore permesso</h3>
+          <div class="stat-val" id="r-permessi" style="color:var(--warn)">–</div></div>
       </div>
       <div class="stats-grid">
         <div class="stat-card"><h3>✈️ Giorni trasferta</h3>
@@ -314,9 +347,15 @@ header{background:var(--surf);border-bottom:1px solid var(--border);
         <div class="stat-card"><h3>⚡ Giorni continuato</h3>
           <div class="stat-val" id="r-continuati" style="color:var(--accent)">–</div></div>
       </div>
+      <div class="stats-grid">
+        <div class="stat-card"><h3>🏖 Giorni ferie</h3>
+          <div class="stat-val" id="r-ferie" style="color:var(--violet)">–</div></div>
+        <div class="stat-card"><h3>🕘 Giorni con permesso</h3>
+          <div class="stat-val" id="r-gperm" style="color:var(--warn)">–</div></div>
+      </div>
       <div class="std-row">
         <label>Ore standard/giorno</label>
-        <input type="number" id="std-hours" value="8" min="1" max="12" step="0.5" oninput="renderRiepilogo();renderMese()"/>
+        <input type="number" id="std-hours" value="8" min="1" max="12" step="0.5" oninput="renderRiepilogo();renderMese();refreshOre()"/>
       </div>
       <button class="export-btn" onclick="exportExcel()">📊 Esporta Excel</button>
     </div>
@@ -364,8 +403,51 @@ function toast(msg, col='var(--teal)') {
   setTimeout(() => t.classList.remove('show'), 2200);
 }
 
-// ── CALCOLO ORE per tipo ──
-function calcOreEntry(entry) {
+// ── FESTIVITÀ NAZIONALI ITALIANE ──
+// Fisse + Pasqua e Lunedì dell'Angelo (calcolo gregoriano della Pasqua).
+function pasqua(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100;
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mese   = Math.floor((h + l - 7 * m + 114) / 31);
+  const giorno = ((h + l - 7 * m + 114) % 31) + 1;
+  return { m: mese, d: giorno };
+}
+const _festCache = {};
+function festivitaAnno(y) {
+  if (_festCache[y]) return _festCache[y];
+  const f = {};
+  const add = (m, d, nome) => { f[m + '-' + d] = nome; };
+  add(1, 1,   'Capodanno');
+  add(1, 6,   'Epifania');
+  add(4, 25,  'Festa della Liberazione');
+  add(5, 1,   'Festa dei Lavoratori');
+  add(6, 2,   'Festa della Repubblica');
+  add(8, 15,  'Ferragosto');
+  add(11, 1,  'Ognissanti');
+  add(12, 8,  'Immacolata Concezione');
+  add(12, 25, 'Natale');
+  add(12, 26, 'Santo Stefano');
+  const p = pasqua(y);
+  add(p.m, p.d, 'Pasqua');
+  const pm = new Date(y, p.m - 1, p.d + 1);
+  add(pm.getMonth() + 1, pm.getDate(), 'Lunedì dell’Angelo');
+  return (_festCache[y] = f);
+}
+function festivita(y, m, d) { return festivitaAnno(y)[m + '-' + d] || null; }
+
+// ── CALCOLO ORE ──
+function stdMin() {
+  const v = parseFloat(document.getElementById('std-hours')?.value);
+  return Math.round((isNaN(v) ? 8 : v) * 60);
+}
+
+// Minuti di lavoro dall'orario inserito
+function oreBase(entry) {
   if (!entry) return null;
   const tipo = entry.tipo || 'standard';
   if (tipo === 'standard') {
@@ -373,26 +455,53 @@ function calcOreEntry(entry) {
     const ip = toMins(entry.inizio_pausa);
     const fp = toMins(entry.fine_pausa);
     const u  = toMins(entry.uscita);
-    // calcola con i campi disponibili
     if (e !== null && u !== null && ip !== null && fp !== null)
       return Math.max(0, (u - e) - (fp - ip));
     if (e !== null && u !== null)
       return Math.max(0, u - e);
     return null;
   }
-  if (tipo === 'continuato') {
-    const e = toMins(entry.entrata);
-    const u = toMins(entry.uscita);
-    if (e !== null && u !== null) return Math.max(0, u - e);
-    return null;
-  }
-  if (tipo === 'trasferta') {
-    const e = toMins(entry.entrata);
-    const u = toMins(entry.uscita);
-    if (e !== null && u !== null) return Math.max(0, u - e);
-    return null;
-  }
+  // continuato e trasferta: solo entrata / uscita
+  const e = toMins(entry.entrata);
+  const u = toMins(entry.uscita);
+  if (e !== null && u !== null) return Math.max(0, u - e);
   return null;
+}
+
+// Giorno lavorativo = lunedì-venerdì e non festivo
+function lavorativo(y, m, d) { return weekday(y, m, d) < 5 && !festivita(y, m, d); }
+
+// Analisi di una giornata:
+//  - FERIE   : pulsante "giornata intera" → ore = 0
+//  - PERMESSO: automatico, solo nei giorni lavorativi con orario completo:
+//              permesso = ore standard − ore lavorate, se > 0 (le ore lavorate restano quelle)
+function analizza(entry, std, workday) {
+  if (std === undefined) std = stdMin();
+  if (workday === undefined) workday = true;
+  const worked = oreBase(entry);
+  if (entry?.ferie) return { worked, leave: 0, kind: 'ferie', net: 0, workday };
+  let leave = 0, kind = null;
+  if (workday && worked !== null && std - worked > 0) { leave = std - worked; kind = 'permesso'; }
+  return { worked, leave, kind, net: worked, workday };
+}
+
+// Scarto rispetto alle ore standard, per il segno +/- nel calendario e le ore extra.
+//  - giorno lavorativo: lo scarto in meno è già un permesso → 0; in più → extra
+//  - sabato/domenica/festivo: tutte le ore lavorate sono extra
+function diffStd(a, std) {
+  if (a.net === null || a.kind === 'ferie') return null;
+  if (a.kind === 'permesso') return 0;
+  return a.workday ? a.net - std : a.net;
+}
+
+// Ore in formato decimale italiano: 2 → "2", 90 min → "1,5"
+function fmtOreDec(mins) {
+  const h = mins / 60;
+  if (Number.isInteger(h)) return String(h);
+  return String(Math.round(h * 100) / 100).replace('.', ',');
+}
+function etichettaPermesso(mins) {
+  return fmtOreDec(mins) + (mins === 60 ? ' ora' : ' ore');
 }
 
 // ── RENDER MESE ──
@@ -402,39 +511,59 @@ function renderMese() {
   pg.innerHTML = '';
   const md  = monthData();
   const n   = daysInMonth(curYear, curMonth);
-  const std = parseFloat(document.getElementById('std-hours')?.value || 8) * 60;
+  const std = stdMin();
 
   for (let d = 1; d <= n; d++) {
-    const wd   = weekday(curYear, curMonth, d);
-    const isWk = wd >= 5;
+    const wd    = weekday(curYear, curMonth, d);
+    const fest  = festivita(curYear, curMonth, d);
+    const isWk  = wd >= 5 && !fest;
     const saved = md[d] || null;
     const tipo  = saved?.tipo || 'standard';
-    const oreMin = saved ? calcOreEntry(saved) : null;
-    const isPartial = saved && oreMin === null;
+    const a     = saved ? analizza(saved, std, lavorativo(curYear, curMonth, d)) : null;
+    const oreMin = a ? a.net : null;
 
     const card = document.createElement('div');
     card.className = 'day-card'
       + (isWk ? ' weekend' : '')
+      + (fest ? ' holiday' : '')
       + (saved ? ` tipo-${tipo}` : '')
+      + (a?.kind ? ` leave-${a.kind}` : '')
       + (selDay === d ? ' selected' : '');
 
-    const extra = (oreMin !== null) ? oreMin - std : null;
-    const statoColor = extra === null ? 'var(--muted)'
-      : extra > 0 ? 'var(--teal)' : extra < 0 ? 'var(--danger)' : 'var(--muted)';
-    const statoTxt = extra === null ? ''
-      : extra > 0 ? `+${fmtH(extra)}` : extra < 0 ? `-${fmtH(Math.abs(extra))}` : '✓';
+    // colonna destra: ore + stato
+    let oreHtml = '';
+    if (a?.kind === 'ferie')       oreHtml = '<span style="color:var(--violet)">FERIE</span>';
+    else if (oreMin !== null)      oreHtml = fmtH(oreMin);
+    else if (saved)                oreHtml = '<span class="partial-dot"></span>';
 
-    let timesStr = isWk ? GIORNI[wd] : 'Nessun dato';
+    let statoColor = 'var(--muted)', statoTxt = '';
+    if (a?.kind === 'permesso') {
+      statoColor = 'var(--warn)';
+      statoTxt   = `PERM. ${fmtOreDec(a.leave)}h`;
+    } else if (a) {
+      const diff = diffStd(a, std);
+      if (diff !== null) {
+        statoColor = diff > 0 ? 'var(--teal)' : diff < 0 ? 'var(--danger)' : 'var(--muted)';
+        statoTxt   = diff > 0 ? `+${fmtH(diff)}` : diff < 0 ? `-${fmtH(Math.abs(diff))}` : '✓';
+      }
+    }
+
+    // etichette
     let badgeHtml = '';
+    if (fest)    badgeHtml += '<span class="fest-badge">Festività</span>';
+    if (saved)   badgeHtml += `<span class="day-tipo-badge badge-${tipo}">${tipo}</span>`;
+    if (a?.kind) badgeHtml += `<span class="day-tipo-badge badge-${a.kind}">${a.kind}</span>`;
+    if (badgeHtml) badgeHtml += '<br>';
+
+    // riga orari
+    let timesStr;
     if (saved) {
-      badgeHtml = `<span class="day-tipo-badge badge-${tipo}">${tipo}</span><br>`;
-      if (tipo === 'standard')
-        timesStr = [saved.entrata, saved.inizio_pausa, saved.fine_pausa, saved.uscita]
-          .filter(Boolean).join(' · ') || '(parziale)';
-      else if (tipo === 'continuato')
-        timesStr = [saved.entrata, saved.uscita].filter(Boolean).join(' → ') || '(parziale)';
-      else if (tipo === 'trasferta')
-        timesStr = [saved.entrata, saved.uscita].filter(Boolean).join(' → ') || '(parziale)';
+      const w = tipo === 'standard'
+        ? [saved.entrata, saved.inizio_pausa, saved.fine_pausa, saved.uscita].filter(Boolean).join(' · ')
+        : [saved.entrata, saved.uscita].filter(Boolean).join(' → ');
+      timesStr = a.kind === 'ferie' ? 'Giornata intera' : (w || '(parziale)');
+    } else {
+      timesStr = fest ? fest : (isWk ? GIORNI[wd] : 'Nessun dato');
     }
 
     card.innerHTML = `
@@ -447,7 +576,7 @@ function renderMese() {
         <div class="day-times">${timesStr}</div>
       </div>
       <div class="day-right">
-        <div class="day-ore">${oreMin !== null ? fmtH(oreMin) : (saved ? '<span class="partial-dot"></span>' : '')}</div>
+        <div class="day-ore">${oreHtml}</div>
         <div class="day-stato" style="color:${statoColor}">${statoTxt}</div>
       </div>`;
 
@@ -483,37 +612,52 @@ function stepDur(id, delta) {
   refreshOre();
 }
 
+const TIME_IDS = ['s-entrata','s-inizio-pausa','s-fine-pausa','s-uscita',
+                  'c-entrata','c-uscita','t-entrata','t-uscita'];
+
+let curFerie = false;
+
 function refreshOre() {
-  // costruisci entry temporanea dal form
   const entry = buildEntryFromForm();
-  const mins  = calcOreEntry(entry);
-  document.getElementById('f-ore-tot').textContent = mins !== null ? fmtH(mins) : '–';
+  const std   = stdMin();
+  const a     = analizza(entry, std, selDay ? lavorativo(curYear, curMonth, selDay) : true);
+
+  document.getElementById('f-ore-tot').textContent = a.net !== null ? fmtH(a.net) : '–';
+  document.getElementById('f-ore-lbl').textContent = a.kind === 'ferie' ? 'ferie' : 'ore lavorate';
+
+  const box = document.getElementById('perm-info');
+  if (a.kind === 'ferie') {
+    box.style.display = '';
+    box.innerHTML = '<b>FERIE</b> · giornata intera. Nel file Excel: 0 ore e nota FERIE.';
+  } else if (a.kind === 'permesso') {
+    box.style.display = '';
+    box.innerHTML = `<b>PERMESSO (${etichettaPermesso(a.leave)})</b> · calcolato in automatico: ore standard ${fmtH(std)} − ore lavorate ${fmtH(a.worked)} = ${fmtH(a.leave)}. Sarà indicato nelle note.`;
+  } else {
+    box.style.display = 'none';
+  }
 }
 
 function buildEntryFromForm() {
   const tipo = curTipo;
-  const base = { tipo, note: document.getElementById('f-note')?.value || '' };
-  if (tipo === 'standard') {
-    return { ...base,
-      entrata:      document.getElementById('s-entrata').value,
-      inizio_pausa: document.getElementById('s-inizio-pausa').value,
-      fine_pausa:   document.getElementById('s-fine-pausa').value,
-      uscita:       document.getElementById('s-uscita').value,
-    };
-  }
-  if (tipo === 'continuato') {
-    return { ...base,
-      entrata: document.getElementById('c-entrata').value,
-      uscita:  document.getElementById('c-uscita').value,
-    };
-  }
-  if (tipo === 'trasferta') {
-    return { ...base,
-      entrata: document.getElementById('t-entrata').value,
-      uscita:  document.getElementById('t-uscita').value,
-    };
-  }
+  const v = id => document.getElementById(id)?.value || '';
+  const base = { tipo, note: v('f-note'), ferie: curFerie };
+  if (tipo === 'standard')
+    return { ...base, entrata: v('s-entrata'), inizio_pausa: v('s-inizio-pausa'),
+             fine_pausa: v('s-fine-pausa'), uscita: v('s-uscita') };
+  if (tipo === 'continuato')
+    return { ...base, entrata: v('c-entrata'), uscita: v('c-uscita') };
+  return { ...base, entrata: v('t-entrata'), uscita: v('t-uscita') };
 }
+
+// ── FERIE: giornata intera ──
+function setFerie(on) {
+  curFerie = !!on;
+  document.getElementById('work-block').style.display = curFerie ? 'none' : 'flex';
+  document.getElementById('ferie-toggle').classList.toggle('on', curFerie);
+  document.getElementById('ferie-chev').textContent = curFerie ? '✓' : '+';
+  refreshOre();
+}
+function toggleFerie() { setFerie(!curFerie); }
 
 function updateForm() {
   const noSel = document.getElementById('insert-no-sel');
@@ -522,39 +666,43 @@ function updateForm() {
   noSel.style.display = 'none';
   form.style.display  = 'flex';
 
-  const wd = weekday(curYear, curMonth, selDay);
+  const wd   = weekday(curYear, curMonth, selDay);
+  const fest = festivita(curYear, curMonth, selDay);
   document.getElementById('f-day-num').textContent = String(selDay).padStart(2,'0');
-  document.getElementById('f-day-lbl').textContent = `${GIORNI[wd]}, ${MESI[curMonth-1]} ${curYear}`;
+  document.getElementById('f-day-lbl').textContent =
+    `${GIORNI[wd]}, ${MESI[curMonth-1]} ${curYear}` + (fest ? ` · ${fest}` : '');
 
   const saved = monthData()[selDay] || {};
   const tipo  = saved.tipo || 'standard';
+
+  // azzera tutti i campi (evita valori rimasti dal giorno precedente)
+  TIME_IDS.forEach(id => document.getElementById(id).value = '');
   setTipo(tipo);
 
-  // Ripopola campi
+  const set = (id, val) => { document.getElementById(id).value = val || ''; };
   if (tipo === 'standard') {
-    document.getElementById('s-entrata').value      = saved.entrata      || '';
-    document.getElementById('s-inizio-pausa').value = saved.inizio_pausa || '';
-    document.getElementById('s-fine-pausa').value   = saved.fine_pausa   || '';
-    document.getElementById('s-uscita').value       = saved.uscita       || '';
+    set('s-entrata', saved.entrata);
+    set('s-inizio-pausa', saved.inizio_pausa);
+    set('s-fine-pausa', saved.fine_pausa);
+    set('s-uscita', saved.uscita);
   } else if (tipo === 'continuato') {
-    document.getElementById('c-entrata').value = saved.entrata || '';
-    document.getElementById('c-uscita').value  = saved.uscita  || '';
+    set('c-entrata', saved.entrata);
+    set('c-uscita', saved.uscita);
   } else if (tipo === 'trasferta') {
-    document.getElementById('t-entrata').value = saved.entrata || '';
-    document.getElementById('t-uscita').value  = saved.uscita  || '';
+    set('t-entrata', saved.entrata);
+    set('t-uscita', saved.uscita);
   }
+  setFerie(!!saved.ferie);
   document.getElementById('f-note').value = saved.note || '';
 
   // Ascolta cambiamenti per aggiornare ore live
-  ['s-entrata','s-inizio-pausa','s-fine-pausa','s-uscita',
-   'c-entrata','c-uscita','t-entrata','t-uscita']
-    .forEach(id => {
-      const el = document.getElementById(id);
-      el.removeEventListener('change', refreshOre);
-      el.addEventListener('change', refreshOre);
-      el.removeEventListener('input', refreshOre);
-      el.addEventListener('input', refreshOre);
-    });
+  TIME_IDS.forEach(id => {
+    const el = document.getElementById(id);
+    el.removeEventListener('change', refreshOre);
+    el.addEventListener('change', refreshOre);
+    el.removeEventListener('input', refreshOre);
+    el.addEventListener('input', refreshOre);
+  });
 
   refreshOre();
 }
@@ -564,18 +712,15 @@ function saveDay() {
   if (!selDay) return;
   const entry = buildEntryFromForm();
 
-  // Validazione minima per tipo
-  if (curTipo === 'standard') {
-    if (!entry.entrata && !entry.uscita && !entry.inizio_pausa && !entry.fine_pausa) {
-      toast('⚠️ Inserisci almeno un orario', 'var(--warn)'); return;
-    }
-  } else if (curTipo === 'continuato') {
-    if (!entry.entrata && !entry.uscita) {
-      toast('⚠️ Inserisci almeno entrata o uscita', 'var(--warn)'); return;
-    }
-  } else if (curTipo === 'trasferta') {
-    if (!entry.entrata && !entry.uscita) {
-      toast('⚠️ Inserisci almeno entrata o uscita', 'var(--warn)'); return;
+  // Salvataggio parziale consentito: basta almeno un orario (oppure la giornata di ferie)
+  if (!curFerie) {
+    const hasTime = curTipo === 'standard'
+      ? (entry.entrata || entry.uscita || entry.inizio_pausa || entry.fine_pausa)
+      : (entry.entrata || entry.uscita);
+    if (!hasTime) {
+      toast(curTipo === 'standard' ? '⚠️ Inserisci almeno un orario'
+                                   : '⚠️ Inserisci almeno entrata o uscita', 'var(--warn)');
+      return;
     }
   }
 
@@ -592,13 +737,9 @@ function deleteDay() {
   if (!data[key()]?.[selDay]) return;
   delete data[key()][selDay];
   save();
-  // reset form
-  ['s-entrata','s-inizio-pausa','s-fine-pausa','s-uscita','c-entrata','c-uscita'].forEach(id =>
-    document.getElementById(id).value = '');
-  ['t-entrata','t-uscita'].forEach(id =>
-    document.getElementById(id).value = '');
+  TIME_IDS.forEach(id => document.getElementById(id).value = '');
   document.getElementById('f-note').value = '';
-  document.getElementById('f-ore-tot').textContent = '–';
+  setFerie(false);
   toast('🗑 Eliminato', 'var(--muted)');
   renderMese();
   renderRiepilogo();
@@ -607,33 +748,40 @@ function deleteDay() {
 // ── RIEPILOGO ──
 function renderRiepilogo() {
   const md  = monthData();
-  const std = parseFloat(document.getElementById('std-hours')?.value || 8) * 60;
-  const entries = Object.values(md);
-  let totMin = 0, extra = 0, mancanti = 0;
-  let nTrasferte = 0, nContinuati = 0;
+  const std = stdMin();
+  const entries = Object.entries(md);
+  let totMin = 0, extra = 0, permMin = 0;
+  let nTrasferte = 0, nContinuati = 0, nFerie = 0, nPermessi = 0, giorni = 0;
 
-  entries.forEach(e => {
-    const m = calcOreEntry(e);
-    if (m !== null) {
-      totMin += m;
-      if (m > std) extra    += m - std;
-      if (m < std) mancanti += std - m;
+  entries.forEach(([d, e]) => {
+    const a = analizza(e, std, lavorativo(curYear, curMonth, +d));
+    if (a.kind === 'ferie') {
+      nFerie++;                       // le ferie non sono giorni lavorati
+    } else {
+      giorni++;
+      if (a.net !== null) {
+        totMin += a.net;
+        const diff = diffStd(a, std);
+        if (diff > 0) extra += diff;
+      }
+      if (a.kind === 'permesso') { nPermessi++; permMin += a.leave; }
     }
     if (e.tipo === 'trasferta')  nTrasferte++;
     if (e.tipo === 'continuato') nContinuati++;
   });
 
-  const giorni = entries.length;
-  const media  = giorni ? Math.round(totMin / giorni) : 0;
+  const media = giorni ? Math.round(totMin / giorni) : 0;
 
-  document.getElementById('r-totale').textContent    = giorni ? fmtH(totMin) : '–';
+  document.getElementById('r-totale').textContent    = entries.length ? fmtH(totMin) : '–';
   document.getElementById('r-giorni').textContent    = giorni || '–';
   document.getElementById('r-media').textContent     = giorni ? fmtH(media) : '–';
   document.getElementById('r-extra').textContent     = fmtH(Math.round(extra));
-  document.getElementById('r-mancanti').textContent  = fmtH(Math.round(mancanti));
+  document.getElementById('r-permessi').textContent  = permMin ? fmtH(permMin) : '0h 00m';
   document.getElementById('r-trasferte').textContent = nTrasferte || '0';
   document.getElementById('r-continuati').textContent= nContinuati || '0';
-  document.getElementById('r-sub').textContent       = giorni
+  document.getElementById('r-ferie').textContent     = nFerie || '0';
+  document.getElementById('r-gperm').textContent     = nPermessi || '0';
+  document.getElementById('r-sub').textContent       = entries.length
     ? `su ${daysInMonth(curYear,curMonth)} giorni del mese` : 'Nessun dato inserito';
 }
 
@@ -716,6 +864,7 @@ function exportExcel() {
 
   // ── RIGHE DATI ──
   let totMins = 0;
+  const stdExp = stdMin();
   const lastDataRow = 4 + n;
   for (let d = 1; d <= n; d++) {
     const r    = 4 + d;
@@ -728,23 +877,31 @@ function exportExcel() {
     setCell(r, 0, d, {...cellStyle(true,true), ...wkFill});
     setCell(r, 1, dataStr, {...cellStyle(false,true), ...wkFill});
 
+    const a = saved ? analizza(saved, stdExp, lavorativo(curYear, curMonth, d)) : null;
+
+    // ORE: ferie = 0; permesso = ore lavorate al netto; altrimenti ore lavorate
     let oreStr = '';
-    if (saved) {
-      const mins = calcOreEntry(saved);
-      if (mins !== null) {
-        totMins += mins;
-        const h = Math.floor(mins/60), m = mins%60;
-        oreStr = `${h}:${String(m).padStart(2,'0')}`;
-      } else { oreStr = ''; }
+    if (a) {
+      if (a.kind === 'ferie') {
+        oreStr = '0:00';
+      } else if (a.net !== null) {
+        totMins += a.net;
+        oreStr = `${Math.floor(a.net / 60)}:${String(a.net % 60).padStart(2,'0')}`;
+      }
     }
     setCell(r, 2, oreStr, {...cellStyle(false,true), ...wkFill});
 
     const isTrasferta = saved?.tipo === 'trasferta';
     setCell(r, 3, isTrasferta ? 'X' : '', {...cellStyle(false,true), ...wkFill});
 
-    // Solo le note inserite dall'utente, niente timbrature
-    const noteStr = saved?.note || '';
-    setCell(r, 4, noteStr, {...cellStyle(false,false), ...wkFill});
+    // NOTE: festività, FERIE / PERMESSO (x ore), poi le note libere dell'utente
+    const noteParts = [];
+    const fest = festivita(curYear, curMonth, d);
+    if (fest) noteParts.push(`FESTIVITÀ (${fest})`);
+    if (a?.kind === 'ferie')         noteParts.push('FERIE');
+    else if (a?.kind === 'permesso') noteParts.push(`PERMESSO (${etichettaPermesso(a.leave)})`);
+    if (saved?.note) noteParts.push(saved.note);
+    setCell(r, 4, noteParts.join(' – '), {...cellStyle(false,false), ...wkFill});
   }
 
   // ── MERGE CELLS ──
@@ -812,10 +969,26 @@ function setupTimeInput(el) {
     refreshOre();
   });
 }
-['s-entrata','s-inizio-pausa','s-fine-pausa','s-uscita','c-entrata','c-uscita','t-entrata','t-uscita'].forEach(id => {
+TIME_IDS.forEach(id => {
   const el = document.getElementById(id);
   if (el) setupTimeInput(el);
 });
+
+// ── MIGRAZIONE DATI v6: l'orario ferie/permesso non esiste più ──
+// Un vecchio orario di almeno 8 ore diventa "ferie giornata intera"; il resto si perde
+// perché il permesso ora è calcolato in automatico.
+(function migraDatiV6() {
+  let changed = false;
+  Object.values(data).forEach(mese => Object.values(mese).forEach(e => {
+    if ('perm_dal' in e || 'perm_al' in e) {
+      const a = toMins(e.perm_dal), b = toMins(e.perm_al);
+      if (a !== null && b !== null && b - a >= 480) e.ferie = true;
+      delete e.perm_dal; delete e.perm_al;
+      changed = true;
+    }
+  }));
+  if (changed) save();
+})();
 
 // ── SERVICE WORKER ──
 if ('serviceWorker' in navigator)
